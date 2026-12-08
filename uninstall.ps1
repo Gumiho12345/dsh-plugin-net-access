@@ -1,5 +1,5 @@
 # dsh-plugin-net-access uninstaller
-# Restores every *.netaccess.bak file and the preset backup.
+# Restores the engine files backed up by the current installer.
 param(
   [string[]]$DshRoots
 )
@@ -36,7 +36,11 @@ function Get-DshRoots {
     $g = npm root -g 2>$null
     if ($g -and (Test-Path (Join-Path $g '@deepseek-ai'))) { $roots += (Join-Path $g '@deepseek-ai') }
   } catch {}
-  $roots | Where-Object { $_ -and (Test-Path $_) } | Sort-Object -Unique
+  if ($env:DSH_INSTALL_DIR) { $roots += (Join-Path $env:DSH_INSTALL_DIR 'node_modules\@deepseek-ai') }
+  foreach ($root in @($roots)) {
+    $roots += (Join-Path $root 'dsh\node_modules\@deepseek-ai')
+  }
+  $roots | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sort-Object -Unique
 }
 
 $roots = @()
@@ -54,17 +58,4 @@ foreach ($root in $roots) {
   }
 }
 
-$pb = Join-Path $env:USERPROFILE '.dsh\profiles\web\cordis.patch.yml.netaccess.bak'
-if (Test-Path $pb) {
-  Copy-Item $pb (Join-Path $env:USERPROFILE '.dsh\profiles\web\cordis.patch.yml') -Force
-  Remove-Item $pb -Force
-  Write-Host 'preset restored'
-}
-
-$toolDir = Join-Path $env:USERPROFILE '.dsh\netaccess-tools'
-if (Test-Path $toolDir) {
-  Remove-Item $toolDir -Recurse -Force
-  Write-Host "toolbox removed: $toolDir"
-}
-
-Write-Host "Uninstall done: $restored files restored. Restart dsh to apply."
+Write-Host "Uninstall done: $restored engine files restored. Remove the bundle or --patch argument and restart DSH."

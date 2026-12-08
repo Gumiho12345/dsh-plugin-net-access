@@ -9,7 +9,7 @@
 
 DSH 的权限模式补丁：新增 **Net Access** 模式，在保持 workspace-write 文件写保护的基础上，恢复沙箱内的 HTTPS 访问。
 
-DSH 的 Windows 沙箱（workspace-write）会拦截走 Schannel 的 HTTPS 请求（报 `0x8009030E`），系统自带的 curl 和 Invoke-WebRequest 都无法使用。Net Access 模式的文件写保护与 workspace-write 一致，同时让沙箱内的 HTTPS 恢复正常。仅支持 Windows，不绑定具体 DSH 版本。
+DSH 的 Windows 沙箱（workspace-write）会拦截走 Schannel 的 HTTPS 请求（报 `0x8009030E`），系统自带的 curl 和 Invoke-WebRequest 都无法使用。Net Access 模式的文件写保护与 workspace-write 一致，同时让沙箱内的 HTTPS 恢复正常。本分支支持 Windows 上的 DSH `0.2.2-rc.5`。
 
 ## 作用
 
@@ -37,11 +37,11 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-net-access
 .\setup.ps1
 ```
 
-`setup.ps1` 会做三件事：按结构锚点给引擎打补丁（不绑定 DSH 版本）、注册权限预设、从 curl.se 自动下载 OpenSSL 版 curl 工具箱到 `%USERPROFILE%\.dsh\netaccess-tools\bin\`。
+`setup.ps1` 校验 DSH 版本和结构锚点，备份并修补引擎文件，再从 curl.se 下载非 Schannel 版 curl 到 `%USERPROFILE%\.dsh\netaccess-tools\bin\`。可用 `install.ps1 -Check` 预检，或通过 `-DshRoots` 指定引擎依赖所在的 `node_modules\@deepseek-ai` 目录。自备工具箱时，可使用 `-SkipDownload`，并在启动 DSH 前把 `DSH_NETACCESS_TOOLBIN` 设为工具箱的绝对路径。
 
-装完**必须完全重启 DSH 才能加载**：在终端 `Ctrl+C` 停掉 3080 端口的进程，重新运行 `npx @deepseek-ai/dsh web`。光刷新浏览器不会加载新插件。重启后刷新页面，在左下角权限选择器里选 **Net Access**。
+安装后需要**完全重启 DSH**。从 npm 安装时照常启动 Web。直接使用仓库时，从仓库目录运行 `dsh --profile web --patch ./plugin/cordis.patch.yml`。启动后从会话权限选择器选 **Net Access**，或执行 `/permission net-access`。
 
-**升级 DSH 后**：直接重跑 `setup.ps1` 即可，不用等插件更新——补丁按结构锚点自动适配，不绑定版本号。如果新版 DSH 结构调整导致锚点找不到，安装器会明确报错并中止，不会改坏引擎（更新插件就好）。
+权限预设通过 bundle 或 `--patch` 加载。已有 profile 覆盖 `permission` 行时，请将 `net-access` 条目合并到自己的 `presets` 中。升级 DSH 后，请使用与新版本匹配的插件补丁。
 
 ## 验证
 
@@ -65,6 +65,8 @@ Set-Content "$env:USERPROFILE\Desktop\t.txt" x
 ```powershell
 .\uninstall.ps1
 ```
+
+移除 DSH 中的 bundle 或启动命令中的 `--patch`，再重启 DSH。卸载脚本恢复引擎文件。若之前使用旧版安装器写入过 profile，请先核对旧版备份，再手动移除旧预设。
 
 ## 许可
 

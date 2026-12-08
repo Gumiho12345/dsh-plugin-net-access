@@ -1,19 +1,20 @@
 # dsh-plugin-net-access one-click setup
-# 1) engine patch + permission preset (delegates to install.ps1)
+# 1) engine patch (delegates to install.ps1)
 # 2) download the official OpenSSL/LibreSSL curl from curl.se into the tool bin
 # 3) verify the toolbox HTTPS works
 # ASCII-only on purpose (PS 5.1 + cmd encoding pitfalls with Chinese text).
 param(
     [string]$ToolBin = (Join-Path $env:USERPROFILE '.dsh\netaccess-tools\bin'),
     [string]$CurlVersion = '8.21.0_7',
-    [switch]$SkipDownload
+    [switch]$SkipDownload,
+    [string[]]$DshRoots
 )
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-Write-Host "== [1/3] engine patch + permission preset =="
-& (Join-Path $Repo 'install.ps1')
-if ($LASTEXITCODE -eq 1) { throw 'install.ps1 aborted (see messages above); nothing was changed.' }
+Write-Host "== [1/3] engine patch =="
+& (Join-Path $Repo 'install.ps1') -DshRoots $DshRoots
+if (-not $?) { throw 'install.ps1 failed (see messages above).' }
 
 if ($SkipDownload) {
     Write-Host "== [2/3] skipped (SkipDownload) =="
@@ -71,7 +72,9 @@ if ($SkipDownload) {
 
 Write-Host "== [3/3] verify =="
 $tc = Join-Path $ToolBin 'curl.exe'
-if (Test-Path $tc) {
+if ($SkipDownload) {
+    Write-Host 'Toolbox check skipped (SkipDownload).'
+} elseif (Test-Path $tc) {
     & $tc --version 2>&1 | Select-Object -First 1 | Out-String | Write-Host
     & $tc -sS -o NUL -w "HTTPS check: HTTP %{http_code} verify=%{ssl_verify_result}`n" --max-time 20 https://example.com 2>&1 | Out-String | Write-Host
 } else {
@@ -79,7 +82,6 @@ if (Test-Path $tc) {
 }
 
 Write-Host ""
-Write-Host "Done. Restart DSH (Ctrl+C in its terminal, or taskkill the 3080 listener),"
-Write-Host "reopen http://127.0.0.1:3080, hard-refresh, and pick Net Access in the"
-Write-Host "permission selector (bottom-left). Then:"
-Write-Host "  curl.exe -sS https://example.com        # should return 200 inside the sandbox"
+Write-Host 'Restart DSH and select Net Access. The npm bundle loads its preset automatically.'
+Write-Host 'From a checkout, launch with: dsh --profile web --patch ./plugin/cordis.patch.yml'
+Write-Host 'For a custom toolbox, set DSH_NETACCESS_TOOLBIN before launching DSH.'

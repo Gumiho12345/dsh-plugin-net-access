@@ -9,7 +9,7 @@
 
 A permission-mode patch for DSH: adds a **Net Access** mode that keeps the workspace-write file protection while restoring HTTPS inside the sandbox.
 
-DSH's Windows sandbox (workspace-write) blocks Schannel-based HTTPS requests (error `0x8009030E`), so the built-in curl and Invoke-WebRequest don't work inside it. Net Access keeps the exact same file-write protection as workspace-write and makes HTTPS work again in the sandbox. Windows only; not pinned to a DSH version — the patches adapt by structural anchors.
+DSH's Windows sandbox (workspace-write) blocks Schannel-based HTTPS requests (error `0x8009030E`), so the built-in curl and Invoke-WebRequest don't work inside it. Net Access keeps the exact same file-write protection as workspace-write and makes HTTPS work again in the sandbox. This branch supports DSH `0.2.2-rc.5` on Windows.
 
 ## What it does
 
@@ -37,11 +37,11 @@ Option 2: download from GitHub and run
 .\setup.ps1
 ```
 
-`setup.ps1` does three things: patches the engine by structural anchors (not pinned to a DSH version), registers the permission preset, and downloads the OpenSSL curl toolbox from curl.se into `%USERPROFILE%\.dsh\netaccess-tools\bin\`.
+`setup.ps1` checks the DSH version and structural anchors, backs up and patches the engine files, then downloads a non-Schannel curl build into `%USERPROFILE%\.dsh\netaccess-tools\bin\`. Run `install.ps1 -Check` for a dry run. Use `-DshRoots` to select the engine's `node_modules\@deepseek-ai` directory. If you already have a toolbox, use `-SkipDownload` and set `DSH_NETACCESS_TOOLBIN` to its absolute path before starting DSH.
 
-**A full DSH restart is required for the plugin to load**: stop the 3080 listener (Ctrl+C in its terminal, or `netstat -ano | findstr 3080` + `taskkill /F /PID <pid>`), then run `npx @deepseek-ai/dsh web` again. Refreshing the browser alone will not load the new plugin. After the restart, refresh the page and pick **Net Access** in the permission selector (bottom-left).
+**Restart DSH after setup.** With the npm bundle installed, start Web as usual. To use the checkout directly, run `dsh --profile web --patch ./plugin/cordis.patch.yml` from the repository. Pick **Net Access** in the session's permission selector or run `/permission net-access`.
 
-**After a DSH upgrade**: just re-run `setup.ps1` — no need to wait for a plugin update, because the patches adapt by structural anchors instead of a version pin. If a future DSH restructure moves an anchor, the installer aborts with a clear error (nothing gets corrupted); update the plugin then.
+The bundle or the `--patch` argument loads the preset. If your web profile already overrides the `permission` row, merge the `net-access` entry into your preset table. Use the corresponding plugin patch when upgrading DSH.
 
 ## Verify
 
@@ -65,6 +65,8 @@ Set-Content "$env:USERPROFILE\Desktop\t.txt" x
 ```powershell
 .\uninstall.ps1
 ```
+
+Remove the bundle or the `--patch` argument and restart DSH. The script restores engine files. If an older installer wrote the preset into your profile, check its backup before removing that preset manually.
 
 ## License
 
