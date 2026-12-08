@@ -1,23 +1,2 @@
-# The stock Web selector reads this preset from the Host permission catalog.
-# Keep the built-in defaults in this row because Cordis replaces config whole.
-- id: permission
-  name: '@deepseek-ai/dsh-permission-presets'
-  config:
-    # DSH pins this default only when creating a fresh session. Preserve an
-    # explicit deployment mode, as well as any saved user settings override.
-    defaultPreset: !!js "process.platform === 'win32' && (process.env.DSH_PERMISSION_MODE ?? 'workspace-write') === 'workspace-write' ? 'net-access' : undefined"
-    presets:
-      read-only:
-        sandbox: read-only
-        approval: ask
-      workspace-write:
-        sandbox: workspace-write
-        approval: ask
-      danger-full-access:
-        sandbox: danger-full-access
-        approval: never
-      net-access:
-        sandbox: net-access
-        approval: ask
-        name: Net Access
-        description: Use the OpenSSL curl toolbox with workspace-write file protection.
+# The Windows runner supplies the toolbox. DSH owns the permission catalog and defaults.
+[]

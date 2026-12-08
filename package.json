@@ -1,10 +1,10 @@
 {
   "name": "dsh-plugin-net-access",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "scripts": {
     "postinstall": "node postinstall.cjs"
   },
-  "description": "Net Access permission preset for DeepSeek Harness (Windows): HTTPS works inside the sandbox while file writes stay confined like workspace-write.",
+  "description": "LibreSSL curl for the built-in Windows sandboxes in DeepSeek Harness.",
   "license": "MIT",
   "private": false,
   "keywords": [
