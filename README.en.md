@@ -24,14 +24,15 @@ The sandbox token stays exactly the same as workspace-write; the runner just pre
 
 ## Install
 
-Option 1: via npm
+Add `github:xinbai-blank/dsh-plugin-net-access` from the DSH Plugins page and allow the package's install script when prompted. You can also install from the CLI:
 
 ```powershell
-npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-net-access
-. "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-plugin-net-access\setup.ps1"
+dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 ```
 
-Option 2: download from GitHub and run
+Starting with `0.3.1`, the approved `postinstall` prepares the toolbox and patches the local DSH engine. Restart DSH to select **Net Access**. If install scripts are disabled, run `setup.ps1` from the installed package manually.
+
+If you downloaded the source from GitHub, run:
 
 ```powershell
 .\setup.ps1
