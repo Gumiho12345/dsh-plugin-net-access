@@ -24,14 +24,15 @@ DSH 的 Windows 沙箱（workspace-write）会拦截走 Schannel 的 HTTPS 请�
 
 ## 安装
 
-方式一：npm 安装
+在 DSH 的「插件」页导入 `github:xinbai-blank/dsh-plugin-net-access`，并在提示时允许执行该包的安装脚本。也可以用 CLI 安装：
 
 ```powershell
-npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-net-access
-. "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-plugin-net-access\setup.ps1"
+dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 ```
 
-方式二：从 GitHub 下载后运行
+从 `0.3.1` 起，获准执行的 `postinstall` 会自动准备工具箱并修补本机 DSH 引擎。完成后重启 DSH 即可选择 **Net Access**。如果安装脚本被禁用，可以手动运行已安装包内的 `setup.ps1`。
+
+从 GitHub 下载源码时，可以直接运行：
 
 ```powershell
 .\setup.ps1

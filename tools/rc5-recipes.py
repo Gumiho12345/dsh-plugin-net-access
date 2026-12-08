@@ -77,7 +77,7 @@ suffix = ' enforced by the DSH file sandbox may modify files under the session w
 for key in ("from", "to"):
     step[key] = indent + 'return `' + step[key] + suffix
 
-manifest = dict(name="dsh-plugin-net-access", version="0.3.0", dshVersion="0.2.2-rc.5", recipes=recipes)
+manifest = dict(name="dsh-plugin-net-access", version="0.3.1", dshVersion="0.2.2-rc.5", recipes=recipes)
 if __name__ == "__main__":
     import argparse
 
@@ -89,7 +89,8 @@ if __name__ == "__main__":
     if args.check:
         if target.read_bytes().replace(b"\r\n", b"\n") != expected:
             parser.exit(1, "manifest.json is out of date; run python tools/rc5-recipes.py\n")
-        if json.loads(target.with_name("package.json").read_bytes())["engines"]["dsh"] != manifest["dshVersion"]:
-            parser.exit(1, "package.json and manifest.json disagree on the DSH version\n")
+        package = json.loads(target.with_name("package.json").read_bytes())
+        if package["engines"]["dsh"] != manifest["dshVersion"] or package["version"] != manifest["version"]:
+            parser.exit(1, "package.json and manifest.json disagree on version metadata\n")
     else:
         target.write_bytes(expected)
