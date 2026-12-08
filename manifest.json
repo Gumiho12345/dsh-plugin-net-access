@@ -1,8 +1,84 @@
 {
   "name": "dsh-plugin-net-access",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "dshVersion": "0.2.2-rc.5",
   "recipes": [
+    {
+      "file": "dsh-sandbox-windows-acl/lib/runner.js",
+      "steps": [
+        {
+          "type": "replace",
+          "from": "import { join } from \"node:path\";",
+          "to": "import { delimiter, isAbsolute, join } from \"node:path\";"
+        },
+        {
+          "type": "insert",
+          "before": "async function main() {",
+          "lines": "function configureNetAccess(api) {\n\tconst profile = process.env.USERPROFILE;\n\tconst toolBin = process.env.DSH_NETACCESS_TOOLBIN ?? (profile ? join(profile, \".dsh\", \"netaccess-tools\", \"bin\") : \"\");\n\tif (!isAbsolute(toolBin) || toolBin.includes(delimiter) || !existsSync(join(toolBin, \"curl.exe\"))) return;\n\t// CreateProcessAsUserW inherits the native environment block. Updating\n\t// process.env alone does not update that block on this Windows runner.\n\tconst path = process.env.PATH;\n\tif (api.setEnvironmentVariableW(\"PATH\", path ? `${toolBin}${delimiter}${path}` : toolBin) === 0) fail(`SetEnvironmentVariableW PATH failed (Win32 ${api.getLastError()})`);\n\tconst caPath = join(toolBin, \"curl-ca-bundle.crt\");\n\tif (existsSync(caPath) && api.setEnvironmentVariableW(\"CURL_CA_BUNDLE\", caPath) === 0) fail(`SetEnvironmentVariableW CURL_CA_BUNDLE failed (Win32 ${api.getLastError()})`);\n}"
+        },
+        {
+          "type": "insert",
+          "before": "\t\tconst child = sandbox.spawn({",
+          "lines": "\t\tconfigureNetAccess(api);"
+        }
+      ],
+      "markers": [
+        "\t\tconfigureNetAccess(api);"
+      ]
+    },
+    {
+      "file": "dsh-sandbox-policy/lib/index.js",
+      "steps": [
+        {
+          "type": "replace",
+          "from": "\t\t\tstateVersion: 1,",
+          "to": "\t\t\tstateVersion: 2,"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\tapply: (state, event) => event.type === \"sandbox/mode\" ? event.data.mode : state",
+          "to": "\t\t\tapply: (state, event) => event.type === \"sandbox/mode\" ? (event.data.mode === \"net-access\" ? \"workspace-write\" : event.data.mode) : state"
+        }
+      ],
+      "markers": [
+        "event.data.mode === \"net-access\" ? \"workspace-write\""
+      ]
+    },
+    {
+      "file": "dsh-permission-presets/lib/index.js",
+      "steps": [
+        {
+          "type": "replace",
+          "from": "\t\t\t\tstateVersion: 2,",
+          "to": "\t\t\t\tstateVersion: 3,"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\tpreset: event.data.preset",
+          "to": "\t\t\tpreset: event.data.preset === \"net-access\" ? \"workspace-write\" : event.data.preset"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\tsandbox: event.data.mode",
+          "to": "\t\t\tsandbox: event.data.mode === \"net-access\" ? \"workspace-write\" : event.data.mode"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\tconst defaultPreset = config.defaultPreset.get() ?? inferredDefault;",
+          "to": "\t\t\tconst configured = config.defaultPreset.get();\n\t\t\tconst defaultPreset = configured === \"net-access\" ? \"workspace-write\" : configured ?? inferredDefault;"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\t\tconst defaultPreset = config.defaultPreset.get() ?? inferredDefault;",
+          "to": "\t\t\t\tconst configured = config.defaultPreset.get();\n\t\t\t\tconst defaultPreset = configured === \"net-access\" ? \"workspace-write\" : configured ?? inferredDefault;"
+        }
+      ],
+      "markers": [
+        "event.data.preset === \"net-access\" ? \"workspace-write\""
+      ]
+    }
+  ],
+  "legacyRecipes": [
     {
       "file": "dsh-sandbox-policy/lib/index.js",
       "steps": [

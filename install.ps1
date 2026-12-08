@@ -11,10 +11,11 @@ $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Manifest = [System.IO.File]::ReadAllText((Join-Path $Repo 'manifest.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 
+. (Join-Path $Repo 'npm-path.ps1')
+
 function Get-DshRoots {
   $roots = @()
-  $npmCache = $null
-  try { $npmCache = (npm config get cache 2>$null).Trim() } catch {}
+  $npmCache = Get-NpmPath @('config', 'get', 'cache')
   $candidates = @()
   $npxDirs = @()
   if ($npmCache) { $npxDirs += (Join-Path $npmCache '_npx') }
@@ -36,10 +37,8 @@ function Get-DshRoots {
     if (-not (Test-Path $c)) { continue }
     $roots += (Join-Path $c '@deepseek-ai')
   }
-  try {
-    $g = npm root -g 2>$null
-    if ($g -and (Test-Path (Join-Path $g '@deepseek-ai'))) { $roots += (Join-Path $g '@deepseek-ai') }
-  } catch {}
+  $globalRoot = Get-NpmPath @('root', '-g')
+  if ($globalRoot) { $roots += (Join-Path $globalRoot '@deepseek-ai') }
   if ($env:DSH_INSTALL_DIR) { $roots += (Join-Path $env:DSH_INSTALL_DIR 'node_modules\@deepseek-ai') }
   foreach ($root in @($roots)) {
     $roots += (Join-Path $root 'dsh\node_modules\@deepseek-ai')
@@ -134,35 +133,44 @@ foreach ($root in $roots) {
   if (-not $DshRoots -and -not (Test-Path -LiteralPath (Join-Path $root $Manifest.recipes[0].file))) { continue }
   $matched++
   Write-Host "== install root: $root"
-  foreach ($recipe in @($Manifest.recipes)) {
-    $target = Join-Path $root $recipe.file
+  $files = @($Manifest.recipes.file) + @($Manifest.legacyRecipes.file) | Select-Object -Unique
+  foreach ($file in $files) {
+    $recipe = $Manifest.recipes | Where-Object { $_.file -eq $file }
+    $legacy = $Manifest.legacyRecipes | Where-Object { $_.file -eq $file }
+    $target = Join-Path $root $file
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
       $blockers += "  missing file: $target"
       continue
     }
     $text = Read-Text $target
     if ($null -eq $text) { $blockers += "  cannot read: $target"; continue }
-    $wasCrlf = $text.Contains("`r`n")
-    $text = $text.Replace("`r`n", "`n")
-    if (Test-Markers $text $recipe.markers) {
-      Write-Host "ALREADY PATCHED: $($recipe.file)"; continue
-    }
+    $bak = "$target.netaccess.bak"
+    $original = $text
     try {
-      $patched = Apply-Recipe $text $recipe.steps
-      if (-not (Test-Markers $patched $recipe.markers)) {
-        throw "markers missing after patch ($($recipe.markers -join ', '))"
+      if (Test-Path -LiteralPath $bak) {
+        $original = Read-Text $bak
+        if ($null -eq $original) { throw "cannot read backup: $bak" }
+      } elseif (($legacy -and (Test-Markers $text $legacy.markers)) -or ($recipe -and (Test-Markers $text $recipe.markers))) {
+        throw "missing original backup: $bak"
       }
+      $originalLf = $original.Replace("`r`n", "`n")
+      $currentLf = $text.Replace("`r`n", "`n")
+      $patched = $original
+      if ($recipe) {
+        $newLf = Apply-Recipe $originalLf $recipe.steps
+        if (-not (Test-Markers $newLf $recipe.markers)) { throw 'markers missing after patch' }
+        $patched = if ($original.Contains("`r`n")) { $newLf.Replace("`n", "`r`n") } else { $newLf }
+      }
+      if ($text -ceq $patched) { continue }
+      if ($currentLf -cne $originalLf) {
+        if (-not $legacy -or $currentLf -cne (Apply-Recipe $originalLf $legacy.steps)) {
+          throw 'file differs from both its original backup and the previous plugin patch'
+        }
+      }
+      $plan += @{ file = $file; target = $target; patched = $patched }
     } catch {
       $blockers += "  $target`n    $($_.Exception.Message)"
-      continue
     }
-    $bak = "$target.netaccess.bak"
-    if ((Test-Path -LiteralPath $bak) -and ((Read-Text $bak) -cne (Read-Text $target))) {
-      $blockers += "  stale backup: $bak (move it aside before patching this DSH version)"
-      continue
-    }
-    if ($wasCrlf) { $patched = $patched.Replace("`n", "`r`n") }
-    $plan += @{ recipe = $recipe; target = $target; patched = $patched }
   }
 }
 if ($matched -eq 0) { $blockers += "  no complete DSH $($Manifest.dshVersion) installation selected" }
@@ -183,9 +191,9 @@ if ($plan.Count -eq 0) {
 } else {
   foreach ($item in $plan) {
     $bak = "$($item.target).netaccess.bak"
-    if (-not (Test-Path $bak)) { Copy-Item $item.target $bak -Force; Write-Host "  backup: $($item.recipe.file).netaccess.bak" }
+    if (-not (Test-Path $bak)) { Copy-Item $item.target $bak -Force; Write-Host "  backup: $($item.file).netaccess.bak" }
     Write-Text $item.target $item.patched
-    Write-Host "  PATCHED: $($item.recipe.file)"
+    Write-Host "  PATCHED: $($item.file)"
   }
 }
 

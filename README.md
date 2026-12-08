@@ -7,66 +7,37 @@
 
 [English](README.en.md) | 简体中文
 
-DSH 的权限模式补丁：新增 **Net Access** 模式，在保持 workspace-write 文件写保护的基础上，恢复沙箱内的 HTTPS 访问。
-
-DSH 的 Windows 沙箱（workspace-write）会拦截走 Schannel 的 HTTPS 请求（报 `0x8009030E`），系统自带的 curl 和 Invoke-WebRequest 都无法使用。Net Access 模式的文件写保护与 workspace-write 一致，同时让沙箱内的 HTTPS 恢复正常。本分支支持 Windows 上的 DSH `0.2.2-rc.5`。
-
-## 作用
-
-- 沙箱内 `curl.exe` 可正常访问 HTTPS
-- 文件写保护与 workspace-write 一致：工作区外写入被拒
-- 权限选择器新增 **Net Access** 选项
-- python / node 的 HTTPS 不受影响
-
-## 原理
-
-保持 workspace-write 的沙箱令牌不变，只把 OpenSSL 版 curl 注入沙箱环境的 PATH，让 HTTPS 不再经过被拦截的 Schannel。完整技术说明见 [docs/findings-zh.md](docs/findings-zh.md)。
+在 Windows 的 DeepSeek Harness `0.2.2-rc.5` 中，插件让 **仅可查看** 和 **工作区内修改** 使用 LibreSSL 版 `curl.exe` 访问 HTTPS。DSH 保留原生权限列表和默认值，Windows 文件写入限制和审批规则保持原样。
 
 ## 安装
 
-方式一：npm 安装
+在 DSH 的「插件」页导入 `github:xinbai-blank/dsh-plugin-net-access` 并批准安装脚本，也可以用 CLI 安装：
 
 ```powershell
-npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-net-access
-. "$env:USERPROFILE\.dsh\profiles\web\node_modules\dsh-plugin-net-access\setup.ps1"
+dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 ```
 
-方式二：从 GitHub 下载后运行
+如果 CLI 报 `ERR_PNPM_IGNORED_BUILDS`，将日志所指 `pnpm-workspace.yaml` 中 `allowBuilds` 下该包的完整标识设为 `true`，再重跑命令。GitHub 包标识包含提交 SHA，升级时可能需要重新批准。若锁文件仍使用旧提交，可在仓库地址后加 `#<完整提交 SHA>`。
 
-```powershell
-.\setup.ps1
-```
+安装脚本会校验版本、准备工具箱并修补引擎。**安装完成后重启 DSH**。从源码安装或需要手动配置时，可运行 `./setup.ps1`，也可用 `./install.ps1 -Check` 预检。使用自备工具箱时，启动 DSH 前把 `DSH_NETACCESS_TOOLBIN` 设为工具箱的绝对路径。
 
-`setup.ps1` 校验 DSH 版本和结构锚点，备份并修补引擎文件，再从 curl.se 下载非 Schannel 版 curl 到 `%USERPROFILE%\.dsh\netaccess-tools\bin\`。可用 `install.ps1 -Check` 预检，或通过 `-DshRoots` 指定引擎依赖所在的 `node_modules\@deepseek-ai` 目录。自备工具箱时，可使用 `-SkipDownload`，并在启动 DSH 前把 `DSH_NETACCESS_TOOLBIN` 设为工具箱的绝对路径。
-
-安装后需要**完全重启 DSH**。从 npm 安装时照常启动 Web。直接使用仓库时，从仓库目录运行 `dsh --profile web --patch ./plugin/cordis.patch.yml`。启动后从会话权限选择器选 **Net Access**，或执行 `/permission net-access`。
-
-权限预设通过 bundle 或 `--patch` 加载。已有 profile 覆盖 `permission` 行时，请将 `net-access` 条目合并到自己的 `presets` 中。升级 DSH 后，请使用与新版本匹配的插件补丁。
+升级时，安装器会用备份识别并替换旧补丁。旧会话里的 `net-access` 记录按其原有的 `workspace-write` 文件权限读取。手动加过 `net-access` 权限条目的用户需从自定义 profile 中移除该条目。
 
 ## 验证
 
-```powershell
-curl.exe -sS https://example.com
-# HTTP 200
+分别在 **仅可查看** 和 **工作区内修改** 会话中执行：
 
-Set-Content "$env:USERPROFILE\Desktop\t.txt" x
-# 拒绝访问
+```powershell
+(Get-Command curl.exe).Source
+curl.exe --version
+curl.exe -fsS https://example.com
 ```
 
-## 已知限制
-
-- 系统自带的 curl 和 `Invoke-WebRequest` 不能用 HTTPS：请用本插件带的 `curl.exe`、python 或 node。
-- git 的 HTTPS 需要先执行 `git config --global http.sslBackend openssl`。
-- `C:\Users\Public` 可写（workspace-write 也一样）。
-- WMI 不可用（和 workspace-write 一样）。
+默认工具路径是 `%USERPROFILE%\.dsh\netaccess-tools\bin\curl.exe`，版本输出应包含 `LibreSSL`。显式调用系统目录里的 curl 或 `Invoke-WebRequest` 仍会使用 Schannel。
 
 ## 卸载
 
-```powershell
-.\uninstall.ps1
-```
-
-移除 DSH 中的 bundle 或启动命令中的 `--patch`，再重启 DSH。卸载脚本恢复引擎文件。若之前使用旧版安装器写入过 profile，请先核对旧版备份，再手动移除旧预设。
+运行 `./uninstall.ps1` 恢复引擎文件，移除 DSH 中的 bundle 后重启 DSH。
 
 ## 许可
 
