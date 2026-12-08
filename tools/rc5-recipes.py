@@ -77,7 +77,39 @@ suffix = ' enforced by the DSH file sandbox may modify files under the session w
 for key in ("from", "to"):
     step[key] = indent + 'return `' + step[key] + suffix
 
-manifest = dict(name="dsh-plugin-net-access", version="0.3.2", dshVersion="0.2.2-rc.5", recipes=recipes)
+# Recognize older installs by reproducing their exact output from each backup.
+legacy = recipes
+recipes = []
+recipe(
+    "dsh-sandbox-windows-acl/lib/runner.js",
+    legacy[-1]["steps"][0],
+    legacy[-1]["steps"][4],
+    insert('\t\tconst child = sandbox.spawn({', '\t\tconfigureNetAccess(api);'),
+    marker='\t\tconfigureNetAccess(api);',
+)
+recipe(
+    "dsh-sandbox-policy/lib/index.js",
+    replace('\t\t\tstateVersion: 1,', '\t\t\tstateVersion: 2,'),
+    replace(
+        '\t\t\tapply: (state, event) => event.type === "sandbox/mode" ? event.data.mode : state',
+        '\t\t\tapply: (state, event) => event.type === "sandbox/mode" ? (event.data.mode === "net-access" ? "workspace-write" : event.data.mode) : state',
+    ),
+    marker='event.data.mode === "net-access" ? "workspace-write"',
+)
+recipe(
+    "dsh-permission-presets/lib/index.js",
+    replace('\t\t\t\tstateVersion: 2,', '\t\t\t\tstateVersion: 3,'),
+    replace('\t\t\tpreset: event.data.preset', '\t\t\tpreset: event.data.preset === "net-access" ? "workspace-write" : event.data.preset'),
+    replace('\t\t\tsandbox: event.data.mode', '\t\t\tsandbox: event.data.mode === "net-access" ? "workspace-write" : event.data.mode'),
+    marker='event.data.preset === "net-access" ? "workspace-write"',
+)
+# Honor legacy saved defaults without adding the legacy choice to the catalog.
+recipes[-1]['steps'] += tuple(
+    replace(f'{indent}const defaultPreset = config.defaultPreset.get() ?? inferredDefault;',
+            f'{indent}const configured = config.defaultPreset.get();\n{indent}const defaultPreset = configured === "net-access" ? "workspace-write" : configured ?? inferredDefault;')
+    for indent in ('\t\t\t', '\t\t\t\t')
+)
+manifest = dict(name="dsh-plugin-net-access", version="0.3.3", dshVersion="0.2.2-rc.5", recipes=recipes, legacyRecipes=legacy)
 if __name__ == "__main__":
     import argparse
 
