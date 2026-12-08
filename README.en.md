@@ -30,6 +30,8 @@ Add `github:xinbai-blank/dsh-plugin-net-access` from the DSH Plugins page and al
 dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 ```
 
+If the CLI reports `ERR_PNPM_IGNORED_BUILDS`, set the exact package key under `allowBuilds` in the `pnpm-workspace.yaml` named in the log to `true`, then retry. The key for a GitHub install includes the commit SHA and may need fresh approval after an update.
+
 Starting with `0.3.1`, the approved `postinstall` prepares the toolbox and patches the local DSH engine. Restart DSH to select **Net Access**. If install scripts are disabled, run `setup.ps1` from the installed package manually.
 
 If you downloaded the source from GitHub, run:

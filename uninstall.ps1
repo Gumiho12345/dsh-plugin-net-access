@@ -7,10 +7,11 @@ $ErrorActionPreference = 'Continue'
 $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Manifest = [System.IO.File]::ReadAllText((Join-Path $Repo 'manifest.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 
+. (Join-Path $Repo 'npm-path.ps1')
+
 function Get-DshRoots {
   $roots = @()
-  $npmCache = $null
-  try { $npmCache = (npm config get cache 2>$null).Trim() } catch {}
+  $npmCache = Get-NpmPath @('config', 'get', 'cache')
   $candidates = @()
   $npxDirs = @()
   if ($npmCache) { $npxDirs += (Join-Path $npmCache '_npx') }
@@ -32,10 +33,8 @@ function Get-DshRoots {
     if (-not (Test-Path $c)) { continue }
     $roots += (Join-Path $c '@deepseek-ai')
   }
-  try {
-    $g = npm root -g 2>$null
-    if ($g -and (Test-Path (Join-Path $g '@deepseek-ai'))) { $roots += (Join-Path $g '@deepseek-ai') }
-  } catch {}
+  $globalRoot = Get-NpmPath @('root', '-g')
+  if ($globalRoot) { $roots += (Join-Path $globalRoot '@deepseek-ai') }
   if ($env:DSH_INSTALL_DIR) { $roots += (Join-Path $env:DSH_INSTALL_DIR 'node_modules\@deepseek-ai') }
   foreach ($root in @($roots)) {
     $roots += (Join-Path $root 'dsh\node_modules\@deepseek-ai')

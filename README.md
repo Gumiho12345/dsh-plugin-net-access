@@ -30,6 +30,8 @@ DSH 的 Windows 沙箱（workspace-write）会拦截走 Schannel 的 HTTPS 请�
 dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 ```
 
+如果 CLI 报 `ERR_PNPM_IGNORED_BUILDS`，请在日志所指的 `pnpm-workspace.yaml` 的 `allowBuilds` 下，将该包的完整标识对应的值设为 `true`，再重跑命令。GitHub 安装的标识包含提交 SHA，更新后可能需要重新批准。
+
 从 `0.3.1` 起，获准执行的 `postinstall` 会自动准备工具箱并修补本机 DSH 引擎。完成后重启 DSH 即可选择 **Net Access**。如果安装脚本被禁用，可以手动运行已安装包内的 `setup.ps1`。
 
 从 GitHub 下载源码时，可以直接运行：

@@ -77,7 +77,7 @@ suffix = ' enforced by the DSH file sandbox may modify files under the session w
 for key in ("from", "to"):
     step[key] = indent + 'return `' + step[key] + suffix
 
-manifest = dict(name="dsh-plugin-net-access", version="0.3.1", dshVersion="0.2.2-rc.5", recipes=recipes)
+manifest = dict(name="dsh-plugin-net-access", version="0.3.2", dshVersion="0.2.2-rc.5", recipes=recipes)
 if __name__ == "__main__":
     import argparse
 
