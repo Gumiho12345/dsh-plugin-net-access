@@ -3,6 +3,9 @@
 - id: permission
   name: '@deepseek-ai/dsh-permission-presets'
   config:
+    # DSH pins this default only when creating a fresh session. Preserve an
+    # explicit deployment mode, as well as any saved user settings override.
+    defaultPreset: !!js "process.platform === 'win32' && (process.env.DSH_PERMISSION_MODE ?? 'workspace-write') === 'workspace-write' ? 'net-access' : undefined"
     presets:
       read-only:
         sandbox: read-only
