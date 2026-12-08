@@ -1,22 +1,21 @@
-# dsh-plugin-net-access installer (anchor-based, no version pinning)
-# Applies the net-access patches STRUCTURALLY to whatever DSH version is
-# installed. manifest.json carries, per patched file, recipe steps
-# (insert-before-anchor / exact replace) plus verification markers, instead of
-# exact byte hashes per engine version. Surviving anchors make version bumps a
-# no-op; a missing/ambiguous anchor aborts with a clear message BEFORE anything
-# is written. The runner/UI/CLI files are patched in place after a backup
-# (*.netaccess.bak). Idempotent: files already carrying every marker are skipped.
+# dsh-plugin-net-access installer (version-checked structural recipes for Windows)
+# Each recipe checks exact anchors before writing any engine file.
+# Original files are backed up as *.netaccess.bak. The installer does not
+# edit profiles. Use -Check to validate the selected installation without writes.
 param(
-  [string[]]$DshRoots
+  [string[]]$DshRoots,
+  [switch]$Check
 )
+if ($env:OS -ne 'Windows_NT') { throw 'Net Access requires Windows.' }
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Manifest = [System.IO.File]::ReadAllText((Join-Path $Repo 'manifest.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 
+. (Join-Path $Repo 'npm-path.ps1')
+
 function Get-DshRoots {
   $roots = @()
-  $npmCache = $null
-  try { $npmCache = (npm config get cache 2>$null).Trim() } catch {}
+  $npmCache = Get-NpmPath @('config', 'get', 'cache')
   $candidates = @()
   $npxDirs = @()
   if ($npmCache) { $npxDirs += (Join-Path $npmCache '_npx') }
@@ -38,11 +37,13 @@ function Get-DshRoots {
     if (-not (Test-Path $c)) { continue }
     $roots += (Join-Path $c '@deepseek-ai')
   }
-  try {
-    $g = npm root -g 2>$null
-    if ($g -and (Test-Path (Join-Path $g '@deepseek-ai'))) { $roots += (Join-Path $g '@deepseek-ai') }
-  } catch {}
-  $roots | Where-Object { $_ -and (Test-Path $_) } | Sort-Object -Unique
+  $globalRoot = Get-NpmPath @('root', '-g')
+  if ($globalRoot) { $roots += (Join-Path $globalRoot '@deepseek-ai') }
+  if ($env:DSH_INSTALL_DIR) { $roots += (Join-Path $env:DSH_INSTALL_DIR 'node_modules\@deepseek-ai') }
+  foreach ($root in @($roots)) {
+    $roots += (Join-Path $root 'dsh\node_modules\@deepseek-ai')
+  }
+  $roots | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sort-Object -Unique
 }
 
 function Read-Text($path) {
@@ -115,45 +116,73 @@ if ($roots.Count -eq 0) {
   Write-Host "Install DeepSeek Harness first (npx @deepseek-ai/dsh web), then re-run this script."
   exit 1
 }
-$found = @{}
 $blockers = @()
 $plan = @()
+$matched = 0
 foreach ($root in $roots) {
+  $root = (Resolve-Path -LiteralPath $root).ProviderPath
+  $cli = Join-Path $root 'dsh\package.json'
+  if (-not (Test-Path -LiteralPath $cli)) {
+    $cli = Join-Path $root '..\..\package.json'
+  }
+  $metadata = Read-Text $cli | ConvertFrom-Json
+  if ($metadata.name -ne '@deepseek-ai/dsh' -or $metadata.version -ne $Manifest.dshVersion) {
+    if ($DshRoots) { $blockers += "  $root is not a DSH $($Manifest.dshVersion) installation" }
+    continue
+  }
+  if (-not $DshRoots -and -not (Test-Path -LiteralPath (Join-Path $root $Manifest.recipes[0].file))) { continue }
+  $matched++
   Write-Host "== install root: $root"
-  foreach ($recipe in @($Manifest.recipes)) {
-    $target = Join-Path $root $recipe.file
-    if (-not (Test-Path $target)) { continue }
-    $found[$recipe.file] = $true
-    $text = Read-Text $target
-    if ($null -eq $text) { $blockers += "  cannot read: $target"; continue }
-    $wasCrlf = $text.Contains("`r`n")
-    $text = $text.Replace("`r`n", "`n")
-    if (Test-Markers $text $recipe.markers) {
-      Write-Host "ALREADY PATCHED: $($recipe.file)"; continue
-    }
-    try {
-      $patched = Apply-Recipe $text $recipe.steps
-      if (-not (Test-Markers $patched $recipe.markers)) {
-        throw "markers missing after patch ($($recipe.markers -join ', '))"
-      }
-    } catch {
-      $blockers += "  $target`n    $($_.Exception.Message)"
+  $files = @($Manifest.recipes.file) + @($Manifest.legacyRecipes.file) | Select-Object -Unique
+  foreach ($file in $files) {
+    $recipe = $Manifest.recipes | Where-Object { $_.file -eq $file }
+    $legacy = $Manifest.legacyRecipes | Where-Object { $_.file -eq $file }
+    $target = Join-Path $root $file
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+      $blockers += "  missing file: $target"
       continue
     }
-    if ($wasCrlf) { $patched = $patched.Replace("`n", "`r`n") }
-    $plan += @{ root = $root; recipe = $recipe; target = $target; patched = $patched }
+    $text = Read-Text $target
+    if ($null -eq $text) { $blockers += "  cannot read: $target"; continue }
+    $bak = "$target.netaccess.bak"
+    $original = $text
+    try {
+      if (Test-Path -LiteralPath $bak) {
+        $original = Read-Text $bak
+        if ($null -eq $original) { throw "cannot read backup: $bak" }
+      } elseif (($legacy -and (Test-Markers $text $legacy.markers)) -or ($recipe -and (Test-Markers $text $recipe.markers))) {
+        throw "missing original backup: $bak"
+      }
+      $originalLf = $original.Replace("`r`n", "`n")
+      $currentLf = $text.Replace("`r`n", "`n")
+      $patched = $original
+      if ($recipe) {
+        $newLf = Apply-Recipe $originalLf $recipe.steps
+        if (-not (Test-Markers $newLf $recipe.markers)) { throw 'markers missing after patch' }
+        $patched = if ($original.Contains("`r`n")) { $newLf.Replace("`n", "`r`n") } else { $newLf }
+      }
+      if ($text -ceq $patched) { continue }
+      if ($currentLf -cne $originalLf) {
+        if (-not $legacy -or $currentLf -cne (Apply-Recipe $originalLf $legacy.steps)) {
+          throw 'file differs from both its original backup and the previous plugin patch'
+        }
+      }
+      $plan += @{ file = $file; target = $target; patched = $patched }
+    } catch {
+      $blockers += "  $target`n    $($_.Exception.Message)"
+    }
   }
 }
-$missing = @($Manifest.recipes | Where-Object { -not $found[$_.file] } | ForEach-Object { $_.file })
-if ($missing.Count -gt 0) {
-  Write-Host "ABORT: these files were not found in any DSH installation:"
-  $missing | ForEach-Object { Write-Host "  $_" }
-  exit 1
-}
+if ($matched -eq 0) { $blockers += "  no complete DSH $($Manifest.dshVersion) installation selected" }
 if ($blockers.Count -gt 0) {
   Write-Host "ABORT: recipe anchors were not found - the installed DSH structure differs from what the plugin expects, or files were modified by something else. Nothing was changed. Update the plugin or report this:"
   $blockers | ForEach-Object { Write-Host $_ }
   exit 1
+}
+
+if ($Check) {
+  Write-Host "Check passed: $($plan.Count) file(s) to patch. Nothing was changed."
+  return
 }
 
 # ---- Phase 2: apply ----
@@ -162,26 +191,10 @@ if ($plan.Count -eq 0) {
 } else {
   foreach ($item in $plan) {
     $bak = "$($item.target).netaccess.bak"
-    if (-not (Test-Path $bak)) { Copy-Item $item.target $bak -Force; Write-Host "  backup: $($item.recipe.file).netaccess.bak" }
+    if (-not (Test-Path $bak)) { Copy-Item $item.target $bak -Force; Write-Host "  backup: $($item.file).netaccess.bak" }
     Write-Text $item.target $item.patched
-    Write-Host "  PATCHED: $($item.recipe.file)"
+    Write-Host "  PATCHED: $($item.file)"
   }
 }
 
-# Preset: install the user-layer cordis patch (web profile) when absent.
-$profilePatch = Join-Path $env:USERPROFILE '.dsh\profiles\web\cordis.patch.yml'
-if (Test-Path $profilePatch) {
-  $content = Get-Content $profilePatch -Raw -ErrorAction SilentlyContinue
-  if ($content -notmatch 'net-access') {
-    Copy-Item $profilePatch "$profilePatch.netaccess.bak" -Force
-    Copy-Item (Join-Path $Repo 'plugin\cordis.patch.yml') $profilePatch -Force
-    Write-Host "preset installed: $profilePatch (backup: $profilePatch.netaccess.bak)"
-  } else {
-    Write-Host "preset already present: $profilePatch"
-  }
-} else {
-  Write-Host "WARN: no web profile at $profilePatch - install the preset manually (see README.md)."
-}
-
-Write-Host ""
-Write-Host "Done. Restart DSH (Ctrl+C or taskkill the 3080 listener, then npx @deepseek-ai/dsh web) and hard-refresh the browser."
+Write-Host 'Engine patch ready. Load the bundle in DSH or start with --patch plugin/cordis.patch.yml (see README.md).'
