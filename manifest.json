@@ -1,52 +1,39 @@
 {
   "name": "dsh-plugin-net-access",
   "version": "0.3.0",
-  "note": "Anchor-based patch recipes for DeepSeek Harness (no version pinning): install.ps1 locates structural anchors in the installed bundles, inserts/replaces net-access code, and verifies markers before writing.",
+  "dshVersion": "0.2.2-rc.5",
   "recipes": [
     {
       "file": "dsh-sandbox-policy/lib/index.js",
       "steps": [
         {
-          "type": "insert",
-          "before": "\t\"danger-full-access\"",
-          "lines": "\t\"net-access\","
+          "type": "replace",
+          "from": "\t\"workspace-write\",\n\t\"danger-full-access\"",
+          "to": "\t\"workspace-write\",\n\t\"net-access\",\n\t\"danger-full-access\""
         },
         {
           "type": "insert",
-          "before": "\t\tcase \"danger-full-access\": return \"Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.\";",
-          "lines": "\t\tcase \"net-access\": return `Current DSH file policy: net-access. File writes are confined exactly like workspace-write (workspace + permitted temporary areas; user data, C:\\ root and system locations stay write-protected; C:\\Users\\Public stays writable \u2014 Everyone is the restricted token's mandatory keep-alive group). Network tooling is enabled: when DSH_NETACCESS_TOOLBIN (default ~/.dsh/netaccess-tools/bin) holds a non-Schannel curl, PATH is prepended and CURL_CA_BUNDLE set so curl.exe HTTPS works. Windows outbound SSPI (Schannel: system curl, Invoke-WebRequest) cannot work under any restricted-token mode \u2014 use the bundled curl/python/node, or escalate to danger-full-access. WMI/CIM stays unavailable under the strict token.`;"
+          "before": "\tz.literal(\"danger-full-access\")",
+          "lines": "\tz.literal(\"net-access\"),"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\t\"workspace-write\",\n\t\t\t\"danger-full-access\"",
+          "to": "\t\t\t\"workspace-write\",\n\t\t\t\"net-access\",\n\t\t\t\"danger-full-access\""
         },
         {
           "type": "insert",
-          "before": "\t\t\t\"danger-full-access\"",
-          "lines": "\t\t\t\"net-access\","
+          "before": "\t\tcase \"workspace-write\": {",
+          "lines": "\t\tcase \"net-access\":"
+        },
+        {
+          "type": "replace",
+          "from": "\t\t\treturn `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${extra} Some platform temporary areas may also be writable.`;",
+          "to": "\t\t\treturn `Current DSH file policy: ${policy.mode}. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${extra} Some platform temporary areas may also be writable.`;"
         }
       ],
       "markers": [
-        "net-access"
-      ]
-    },
-    {
-      "file": "dsh-sandbox/lib/index.js",
-      "steps": [
-        {
-          "type": "replace",
-          "from": "\t\"read-only\": [\"workspace-write\", \"danger-full-access\"],\n\t\"workspace-write\": [\"danger-full-access\"]",
-          "to": "\t\"read-only\": [\"workspace-write\", \"net-access\", \"danger-full-access\"],\n\t\"workspace-write\": [\"net-access\", \"danger-full-access\"],\n\t\"net-access\": [\"danger-full-access\"]"
-        },
-        {
-          "type": "replace",
-          "from": "const ESCALATION_TARGETS = [\"workspace-write\", \"danger-full-access\"];",
-          "to": "const ESCALATION_TARGETS = [\"workspace-write\", \"net-access\", \"danger-full-access\"];"
-        },
-        {
-          "type": "replace",
-          "from": "\tif (policy.mode !== \"workspace-write\") return [];",
-          "to": "\tif (policy.mode !== \"workspace-write\" && policy.mode !== \"net-access\") return [];"
-        }
-      ],
-      "markers": [
-        "net-access"
+        "case \"net-access\":"
       ]
     },
     {
@@ -54,12 +41,48 @@
       "steps": [
         {
           "type": "insert",
-          "before": "\t\t\t},\n\t\t\t\"danger-full-access\": {",
-          "lines": "\t\t\t},\n\t\t\t\"net-access\": {\n\t\t\t\tsandbox: \"net-access\",\n\t\t\t\tapproval: \"ask\",\n\t\t\t\tname: \"net-access\",\n\t\t\t\tdescription: \"File writes strictly confined like workspace-write; network tooling (OpenSSL curl) enabled. Schannel HTTPS still requires full access.\""
+          "before": "\t\tz$1.literal(\"danger-full-access\")",
+          "lines": "\t\tz$1.literal(\"net-access\"),"
         }
       ],
       "markers": [
-        "net-access"
+        "z$1.literal(\"net-access\")"
+      ]
+    },
+    {
+      "file": "dsh-sandbox/lib/index.js",
+      "steps": [
+        {
+          "type": "insert",
+          "before": "\t\"workspace-write\": [\"danger-full-access\"]",
+          "lines": "\t\"net-access\": [\"danger-full-access\"],"
+        },
+        {
+          "type": "replace",
+          "from": "function workspaceWritableRoots(policy) {\n\tif (policy.mode !== \"workspace-write\") return [];",
+          "to": "function workspaceWritableRoots(policy) {\n\tif (policy.mode !== \"workspace-write\" && policy.mode !== \"net-access\") return [];"
+        },
+        {
+          "type": "replace",
+          "from": "function writableRoots(policy) {\n\tif (policy.mode !== \"workspace-write\") return [];",
+          "to": "function writableRoots(policy) {\n\tif (policy.mode !== \"workspace-write\" && policy.mode !== \"net-access\") return [];"
+        }
+      ],
+      "markers": [
+        "\"net-access\": [\"danger-full-access\"]"
+      ]
+    },
+    {
+      "file": "dsh-sandbox-local/lib/index.js",
+      "steps": [
+        {
+          "type": "insert",
+          "before": "\t\tif (this.runnerCommand !== void 0) return Promise.resolve({",
+          "lines": "\t\t// Only the stock Windows ACL runner understands the Net Access tooling flag.\n\t\tif (policy.mode === \"net-access\" && (process.platform !== \"win32\" || this.runnerCommand !== void 0)) {\n\t\t\tthrow new SandboxUnavailableError(policy.mode, \"Net Access requires the Windows ACL runner\");\n\t\t}"
+        }
+      ],
+      "markers": [
+        "Net Access requires the Windows ACL runner"
       ]
     },
     {
@@ -68,121 +91,31 @@
         {
           "type": "replace",
           "from": "import { join } from \"node:path\";",
-          "to": "import { delimiter as pathDelimiter, join } from \"node:path\";"
+          "to": "import { delimiter, isAbsolute, join } from \"node:path\";"
         },
         {
           "type": "replace",
           "from": "\tif (mode !== \"read-only\" && mode !== \"workspace-write\") fail(`unknown mode: ${String(mode)}`);",
-          "to": "\tif (mode !== \"read-only\" && mode !== \"workspace-write\" && mode !== \"net-access\") fail(`unknown mode: ${String(mode)}`);"
+          "to": "\tconst netAccess = mode === \"net-access\";\n\tif (netAccess) mode = \"workspace-write\";\n\tif (mode !== \"read-only\" && mode !== \"workspace-write\") fail(`unknown mode: ${String(mode)}`);"
         },
         {
           "type": "insert",
-          "before": "\tconst seamManaged = parsed.writeSid !== void 0 || parsed.tempWriteSid !== void 0;",
-          "lines": "\tif (parsed.mode === \"net-access\") {\n\t\t// Network tooling environment: if a non-Schannel curl lives in\n\t\t// DSH_NETACCESS_TOOLBIN (default ~/.dsh/netaccess-tools/bin), prepend it\n\t\t// to PATH so `curl.exe` resolves to the OpenSSL/LibreSSL build and point\n\t\t// CURL_CA_BUNDLE at its CA file. Schannel itself cannot work under the\n\t\t// restricted token (WRITE_RESTRICTED vs LSA, verified); this is how HTTPS\n\t\t// becomes usable in net-access without loosening the token.\n\t\tconst userHome = process.env.USERPROFILE ?? \"\";\n\t\tconst toolBin = process.env.DSH_NETACCESS_TOOLBIN ?? join(userHome, \".dsh\", \"netaccess-tools\", \"bin\");\n\t\tif (toolBin !== \"\" && existsSync(toolBin)) {\n\t\t\tprocess.env.PATH = `${toolBin}${pathDelimiter}${process.env.PATH ?? \"\"}`;\n\t\t\tfor (const ca of [\"curl-ca-bundle.crt\", \"cacert.pem\", \"ca-bundle.crt\"]) {\n\t\t\t\tconst caPath = join(toolBin, ca);\n\t\t\t\tif (existsSync(caPath)) {\n\t\t\t\t\tprocess.env.CURL_CA_BUNDLE = caPath;\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}"
+          "before": "\t\twriteSid,\n\t\ttempWriteSid: parsedTempWriteSid,",
+          "lines": "\t\tnetAccess,"
         },
-        {
-          "type": "replace",
-          "from": "\tif (parsed.mode === \"workspace-write\" && parsed.writeSid === void 0 !== (parsed.tempWriteSid === void 0)) fail(\"workspace-write requires --write-sid and --temp-write-sid together\");",
-          "to": "\tif ((parsed.mode === \"workspace-write\" || parsed.mode === \"net-access\") && parsed.writeSid === void 0 !== (parsed.tempWriteSid === void 0)) fail(`${parsed.mode} requires --write-sid and --temp-write-sid together`);"
-        },
-        {
-          "type": "replace",
-          "from": "\t\tif (parsed.mode === \"workspace-write\") {",
-          "to": "\t\tif (parsed.mode === \"workspace-write\" || parsed.mode === \"net-access\") {"
-        },
-        {
-          "type": "replace",
-          "from": "\t\t\twritableDirs: parsed.mode === \"workspace-write\" ? [parsed.workspace] : [],",
-          "to": "\t\t\twritableDirs: parsed.mode === \"workspace-write\" || parsed.mode === \"net-access\" ? [parsed.workspace] : [],"
-        }
-      ],
-      "markers": [
-        "DSH_NETACCESS_TOOLBIN"
-      ]
-    },
-    {
-      "file": "dsh-sandbox-windows-acl/lib/types-CNjZgO4h.js",
-      "steps": [
-        {
-          "type": "replace",
-          "from": "\tif (api.createRestrictedToken(currentToken, 13, 0, null, 0, null, restrictingSids.length / 16, restrictingSids, tokenSlot) === 0) throwLastError(api, \"CreateRestrictedToken\", `restricting SIDs: ${restrictingSids.length / 16}`);",
-          "to": "\t// WRITE_RESTRICTED stays for every mode: it is required for the process to\n\t// start at all (verified: without it the child dies with STATUS_DLL_NOT_FOUND)\n\t// and it is precisely what gates writes to the workspace/temp capability SIDs.\n\t// net-access uses the SAME strict token as workspace-write (no extra groups,\n\t// no privileges) \u2014 its network capability comes from the runner's tooling\n\t// environment (see runner.js), never from a looser token.\n\tconst disableFlags = 13;\n\tif (api.createRestrictedToken(currentToken, disableFlags, 0, null, 0, null, restrictingSids.length / 16, restrictingSids, tokenSlot) === 0) throwLastError(api, \"CreateRestrictedToken\", `restricting SIDs: ${restrictingSids.length / 16}`);"
-        },
-        {
-          "type": "replace",
-          "from": "\t\tif (this.mode === \"workspace-write\" && this.writeSid === void 0) throw new Error(\"AclSandbox workspace-write requires a write SID \u2014 derive it from the workspace via workspaceWriteSid()\");\n\t\tif (this.mode === \"workspace-write\" && this.tempDirOption === void 0) throw new Error(\"AclSandbox workspace-write requires an explicit private temp directory or null\");",
-          "to": "\t\tconst writeMode = this.mode === \"workspace-write\" || this.mode === \"net-access\";\n\t\tif (writeMode && this.writeSid === void 0) throw new Error(`AclSandbox ${this.mode} requires a write SID \u2014 derive it from the workspace via workspaceWriteSid()`);\n\t\tif (writeMode && this.tempDirOption === void 0) throw new Error(`AclSandbox ${this.mode} requires an explicit private temp directory or null`);"
-        },
-        {
-          "type": "replace",
-          "from": "\t\tif (this.mode === \"workspace-write\" && this.tempDirOption !== null && this.tempWriteSid === void 0) throw new Error(\"AclSandbox workspace-write with temp requires a temp write SID \u2014 derive it via tempWriteSid()\");",
-          "to": "\t\tif (writeMode && this.tempDirOption !== null && this.tempWriteSid === void 0) throw new Error(`AclSandbox ${this.mode} with temp requires a temp write SID \u2014 derive it via tempWriteSid()`);"
-        },
-        {
-          "type": "replace",
-          "from": "\t\t\trestrictedToken = createRestrictedToken(api, currentToken, logonSid, [this.writeSidPtr, this.tempWriteSidPtr].filter((sid) => sid !== void 0), { world: worldSid }, this.mode);",
-          "to": "\t\t\tconst known = { world: worldSid };\n\t\t\trestrictedToken = createRestrictedToken(api, currentToken, logonSid, [this.writeSidPtr, this.tempWriteSidPtr].filter((sid) => sid !== void 0), known, this.mode);"
-        }
-      ],
-      "markers": [
-        "net-access"
-      ]
-    },
-    {
-      "file": "dsh-sandbox-local/lib/index.js",
-      "steps": [
-        {
-          "type": "replace",
-          "from": "\tif (policy.mode === \"workspace-write\") {",
-          "to": "\tif (policy.mode === \"workspace-write\" || policy.mode === \"net-access\") {"
-        },
-        {
-          "type": "replace",
-          "from": "\tif (policy.mode === \"workspace-write\") readWrite.push(\"/tmp\", policy.workspaceRoot);",
-          "to": "\tif (policy.mode === \"workspace-write\" || policy.mode === \"net-access\") readWrite.push(\"/tmp\", policy.workspaceRoot);"
-        }
-      ],
-      "markers": [
-        "net-access"
-      ]
-    },
-    {
-      "file": "dsh-tool-pwsh/lib/index.js",
-      "steps": [
-        {
-          "type": "replace",
-          "from": "\treturn base + \" Under the Windows sandbox, read-only pwsh runs in PowerShell ConstrainedLanguage mode, while workspace-write stays in FullLanguage unless host policy says otherwise. In read-only, prefer cmdlets and core types (`[string]`, `[datetime]`, `[regex]`, `[guid]`); .NET static calls (`[System.IO.*]::`, `[math]::`), `Add-Type`, COM objects, and reflection fail with \\\"only core types\\\" errors. `-f` formatting, property access, and core cmdlets work. In both confined modes, programs cannot open named pipes, so a command that captures another program's output through piped stdio (Node.js `child_process.spawn`/`exec` with the default `stdio: 'pipe'`) fails with EPERM, while `stdio: 'inherit'` and `stdio: 'ignore'` spawns work and PowerShell's own pipelines are unaffected. That EPERM is the documented boundary: do not retry the command another way \u2014 escalate the exact command once or restructure it to avoid capturing output. Attempting a command the sandbox may deny is safe and expected: run it and read the marker rather than assuming the denial. When a command is denied and a wider mode would let it succeed, escalate immediately in the same turn \u2014 the one sanctioned exception to a denial: retry the exact same command once with `sandbox_permissions` (the narrowest wider mode that suffices) plus a one-sentence `justification`. Do not detour through chat to ask permission first \u2014 the approval prompt raised by that retry is how the user consents. If the session states approval prompts are disabled, there is no exception: a denial is final \u2014 do not set `sandbox_permissions`. Never escalate speculatively: ground the request in a real denial \u2014 normally the one this command just hit; escalating up front is fine only when this session already denied the same access. A rejected escalation is final for that command \u2014 stop and explain, never work around it \u2014 but it does not forbid attempting or escalating other commands later.\";",
-          "to": "\treturn base + \" Under the Windows sandbox, read-only pwsh runs in PowerShell ConstrainedLanguage mode, while workspace-write and net-access stay in FullLanguage unless host policy says otherwise (net-access uses the same strict write token as workspace-write; it prepends a non-Schannel curl tool directory (DSH_NETACCESS_TOOLBIN, default ~/.dsh/netaccess-tools/bin) to PATH and sets CURL_CA_BUNDLE so `curl.exe` HTTPS works, while Schannel-based tools (Invoke-WebRequest) still fail \u2014 use the bundled curl/python/node, or escalate to danger-full-access). In read-only, prefer cmdlets and core types (`[string]`, `[datetime]`, `[regex]`, `[guid]`); .NET static calls (`[System.IO.*]::`, `[math]::`), `Add-Type`, COM objects, and reflection fail with \\\"only core types\\\" errors. `-f` formatting, property access, and core cmdlets work. In both confined modes, programs cannot open named pipes, so a command that captures another program's output through piped stdio (Node.js `child_process.spawn`/`exec` with the default `stdio: 'pipe'`) fails with EPERM, while `stdio: 'inherit'` and `stdio: 'ignore'` spawns work and PowerShell's own pipelines are unaffected. That EPERM is the documented boundary: do not retry the command another way \u2014 escalate the exact command once or restructure it to avoid capturing output. Attempting a command the sandbox may deny is safe and expected: run it and read the marker rather than assuming the denial. When a command is denied and a wider mode would let it succeed, escalate immediately in the same turn \u2014 the one sanctioned exception to a denial: retry the exact same command once with `sandbox_permissions` (the narrowest wider mode that suffices) plus a one-sentence `justification`. Do not detour through chat to ask permission first \u2014 the approval prompt raised by that retry is how the user consents. If the session states approval prompts are disabled, there is no exception: a denial is final \u2014 do not set `sandbox_permissions`. Never escalate speculatively: ground the request in a real denial \u2014 normally the one this command just hit; escalating up front is fine only when this session already denied the same access. A rejected escalation is final for that command \u2014 stop and explain, never work around it \u2014 but it does not forbid attempting or escalating other commands later.\";"
-        }
-      ],
-      "markers": [
-        "net-access"
-      ]
-    },
-    {
-      "file": "dsh-client-connection/lib/client.js",
-      "steps": [
         {
           "type": "insert",
-          "before": "\t\t\t\"danger-full-access\": {",
-          "lines": "\t\t\t\"net-access\": {\n\t\t\t\tsandbox: \"net-access\",\n\t\t\t\tapproval: \"ask\",\n\t\t\t\tdescription: \"File writes strictly confined like workspace-write; network tooling (OpenSSL curl) enabled. Schannel HTTPS still requires full access.\"\n\t\t\t},"
-        }
-      ],
-      "markers": [
-        "net-access"
-      ]
-    },
-    {
-      "file": "dsh-client-ui-conversation/lib/client.js",
-      "steps": [
+          "before": "\t\tconst child = sandbox.spawn({",
+          "lines": "\t\tif (parsed.netAccess) configureNetAccess(api);"
+        },
         {
           "type": "insert",
-          "before": "\t\t\t\t\t})\n\t\t\t\t]\n\t\t\t}),",
-          "lines": "\t\t\t\t\t})\n\t\t\t\t]\n\t\t\t}),\n\t\t\t\"net-access\": (0, react_jsx_runtime.jsxs)(\"svg\", {\n\t\t\t\twidth: \"16\",\n\t\t\t\theight: \"16\",\n\t\t\t\tviewBox: \"0 0 16 16\",\n\t\t\t\tfill: \"none\",\n\t\t\t\t\"aria-hidden\": true,\n\t\t\t\tchildren: [\n\t\t\t\t\t(0, react_jsx_runtime.jsx)(\"path\", {\n\t\t\t\t\t\td: shieldOutline,\n\t\t\t\t\t\tstroke: \"currentColor\",\n\t\t\t\t\t\tstrokeWidth: \"1.31831\",\n\t\t\t\t\t\tstrokeLinejoin: \"round\"\n\t\t\t\t\t}),\n\t\t\t\t\t(0, react_jsx_runtime.jsx)(\"path\", {\n\t\t\t\t\t\td: \"M8.20554 4.9A2.6 2.6 0 1 0 8.20554 10.1A2.6 2.6 0 1 0 8.20554 4.9Z\",\n\t\t\t\t\t\tstroke: \"currentColor\",\n\t\t\t\t\t\tstrokeWidth: \"1.05\",\n\t\t\t\t\t\tfill: \"none\"\n\t\t\t\t\t}),\n\t\t\t\t\t(0, react_jsx_runtime.jsx)(\"path\", {\n\t\t\t\t\t\td: \"M5.60554 7.5H10.8055\",\n\t\t\t\t\t\tstroke: \"currentColor\",\n\t\t\t\t\t\tstrokeWidth: \"1.05\",\n\t\t\t\t\t\tfill: \"none\"\n\t\t\t\t\t}),\n\t\t\t\t\t(0, react_jsx_runtime.jsx)(\"path\", {\n\t\t\t\t\t\td: \"M8.20554 4.9C6.8 5.9 6.8 9.1 8.20554 10.1C9.6 9.1 9.6 5.9 8.20554 4.9Z\",\n\t\t\t\t\t\tstroke: \"currentColor\",\n\t\t\t\t\t\tstrokeWidth: \"1.05\",\n\t\t\t\t\t\tfill: \"none\""
+          "before": "async function main() {",
+          "lines": "function configureNetAccess(api) {\n\tconst profile = process.env.USERPROFILE;\n\tconst toolBin = process.env.DSH_NETACCESS_TOOLBIN ?? (profile ? join(profile, \".dsh\", \"netaccess-tools\", \"bin\") : \"\");\n\tif (!isAbsolute(toolBin) || toolBin.includes(delimiter) || !existsSync(join(toolBin, \"curl.exe\"))) return;\n\t// CreateProcessAsUserW inherits the native environment block. Updating\n\t// process.env alone does not update that block on this Windows runner.\n\tconst path = process.env.PATH;\n\tif (api.setEnvironmentVariableW(\"PATH\", path ? `${toolBin}${delimiter}${path}` : toolBin) === 0) fail(`SetEnvironmentVariableW PATH failed (Win32 ${api.getLastError()})`);\n\tconst caPath = join(toolBin, \"curl-ca-bundle.crt\");\n\tif (existsSync(caPath) && api.setEnvironmentVariableW(\"CURL_CA_BUNDLE\", caPath) === 0) fail(`SetEnvironmentVariableW CURL_CA_BUNDLE failed (Win32 ${api.getLastError()})`);\n}"
         }
       ],
       "markers": [
-        "net-access"
+        "function configureNetAccess(api)"
       ]
     }
   ]

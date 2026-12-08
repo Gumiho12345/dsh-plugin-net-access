@@ -25,8 +25,8 @@
     "README.md",
     "README.en.md"
   ],
-  "peerDependencies": {
-    "@deepseek-ai/dsh": "0.1.0-rc.7"
+  "engines": {
+    "dsh": "0.2.2-rc.5"
   },
   "dsh": {
     "bundle": {
