@@ -42,7 +42,7 @@ dsh plugin --profile web add "github:xinbai-blank/dsh-plugin-net-access"
 
 `setup.ps1` 校验 DSH 版本和结构锚点，备份并修补引擎文件，再从 curl.se 下载非 Schannel 版 curl 到 `%USERPROFILE%\.dsh\netaccess-tools\bin\`。可用 `install.ps1 -Check` 预检，或通过 `-DshRoots` 指定引擎依赖所在的 `node_modules\@deepseek-ai` 目录。自备工具箱时，可使用 `-SkipDownload`，并在启动 DSH 前把 `DSH_NETACCESS_TOOLBIN` 设为工具箱的绝对路径。
 
-安装后需要**完全重启 DSH**。从 npm 安装时照常启动 Web。直接使用仓库时，从仓库目录运行 `dsh --profile web --patch ./plugin/cordis.patch.yml`。启动后从会话权限选择器选 **Net Access**，或执行 `/permission net-access`。
+安装后需要**完全重启 DSH**。从 npm 安装时照常启动 Web。直接使用仓库时，从仓库目录运行 `dsh --profile web --patch ./plugin/cordis.patch.yml`。默认使用 `workspace-write` 的 Windows Web profile 会为新会话选择 **Net Access**，适用于标准、PTC、极简、创造和使用同一 Host 权限服务的自定义 Agent 预设。已有会话保留原权限。显式设置的部署模式或用户默认权限仍然优先。也可以在会话中执行 `/permission net-access` 手动切换。
 
 权限预设通过 bundle 或 `--patch` 加载。已有 profile 覆盖 `permission` 行时，请将 `net-access` 条目合并到自己的 `presets` 中。升级 DSH 后，请使用与新版本匹配的插件补丁。
 

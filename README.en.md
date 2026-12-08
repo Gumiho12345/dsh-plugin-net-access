@@ -42,7 +42,7 @@ If you downloaded the source from GitHub, run:
 
 `setup.ps1` checks the DSH version and structural anchors, backs up and patches the engine files, then downloads a non-Schannel curl build into `%USERPROFILE%\.dsh\netaccess-tools\bin\`. Run `install.ps1 -Check` for a dry run. Use `-DshRoots` to select the engine's `node_modules\@deepseek-ai` directory. If you already have a toolbox, use `-SkipDownload` and set `DSH_NETACCESS_TOOLBIN` to its absolute path before starting DSH.
 
-**Restart DSH after setup.** With the npm bundle installed, start Web as usual. To use the checkout directly, run `dsh --profile web --patch ./plugin/cordis.patch.yml` from the repository. Pick **Net Access** in the session's permission selector or run `/permission net-access`.
+**Restart DSH after setup.** With the npm bundle installed, start Web as usual. To use the checkout directly, run `dsh --profile web --patch ./plugin/cordis.patch.yml` from the repository. On Windows Web profiles with the standard `workspace-write` default, fresh sessions use **Net Access** across Standard, PTC, Minimal, Creator, and custom agent presets that share the Host permission service. Existing sessions keep their permissions. Other explicit deployment modes and saved user defaults still take precedence. Use `/permission net-access` to switch a session manually.
 
 The bundle or the `--patch` argument loads the preset. If your web profile already overrides the `permission` row, merge the `net-access` entry into your preset table. Use the corresponding plugin patch when upgrading DSH.
 
